@@ -136,37 +136,29 @@ function clearMapLayers(){routeRequestId++;markers.forEach(m=>map.removeLayer(m)
 function updateUserMarker(){if(!map||!currentPosition)return;if(userMarker)map.removeLayer(userMarker);let icon=L.divIcon({className:"",html:`<div class="user-location"><span></span></div>`,iconSize:[34,34],iconAnchor:[17,17]});userMarker=L.marker(currentPosition,{icon,zIndexOffset:1000}).addTo(map).bindPopup("📍 Minha posição em tempo real");if(followUser)map.setView(currentPosition,Math.max(map.getZoom(),15),{animate:true});document.getElementById("gpsStatus").textContent="GPS ativo • posição atualizada"}
 function startLocationWatch(){if(!navigator.geolocation){document.getElementById("gpsStatus").textContent="GPS não disponível";return}if(watchId!==null)return;watchId=navigator.geolocation.watchPosition(p=>{currentPosition=[p.coords.latitude,p.coords.longitude];updateUserMarker();if(map&&document.getElementById("mapModal").classList.contains("open")){if(manualNext!==null && deliveries[manualNext]?.done){manualNext=null;persistManualChoice()}if(manualNext===null){const near=nextDelivery(),ni=near?deliveries.indexOf(near):-1;if(ni>=0&&ni!==selectedDelivery){selectedDelivery=ni;selectedGroup=groupIndexesByAddress(ni);showDeliveryDetails(ni)}}if(Date.now()-lastGpsRouteUpdate>10000){lastGpsRouteUpdate=Date.now();drawMap(false)}}},()=>{document.getElementById("gpsStatus").textContent="GPS indisponível";toast("Não foi possível acompanhar sua posição. Autorize o GPS no navegador.")},{enableHighAccuracy:true,maximumAge:2000,timeout:15000})}
 function stopLocationWatch(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}}
+// RotaPro 3.30: chave fisica unica para TODOS os modos.
+// Complementos (apartamento, torre, bloco, casa, destinatario) nao definem parada.
 function addressKey(d){
  const raw=String(d?.destinationAddress||d?.address||'').trim();
  if(!raw)return '';
- const clean=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ºª]/g,'').replace(/\b(rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|praca|pc\.?|rodovia|rod\.?|estrada|est\.?)\b/g,' ').replace(/\b(numero|num\.?|n[ºo]?\.?)\b/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();
- const normalized=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(n[ºo]?\.?|numero|num\.?)\s*(?=\d)/g,'').replace(/\s+/g,' ').trim();
- // Nome do cliente após o número não faz parte do endereço físico.
- const match=normalized.match(/^(.*?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:,|;|-|\/|$|\b(?:casa|apto|apartamento|bloco|sala|loja|fundos|cliente|destinatario)\b))/);
- if(match){
-   const street=clean(match[1]);const number=match[2];
-   if(street.length>=3){
-     const rest=normalized.slice(match[0].length);
-     const unit=rest.match(/\b(apto|apartamento|bloco|sala|loja)\s*([a-z0-9-]+)/);
-     return 'imovel:'+street+'|'+number+(unit?'|'+clean(unit[1])+' '+unit[2]:'');
-   }
- }
- return 'texto:'+clean(normalized);
-}
-function stopAddressKey(d){
- // No modo por paradas: somente logradouro e numero do imovel.
- const raw=String(d?.destinationAddress||d?.address||'').trim();
- if(!raw)return '';
- const norm=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-  .replace(/[ºª]/g,'').replace(/\b(n(?:umero|um)?\.?|nro\.?)\s*(?=\d)/g,'')
+ const norm=x=>String(x||'').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g,'').replace(/[ºª]/g,'')
+  .replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();
+ const cleaned=norm(raw);
+ // Remove prefixos do tipo de logradouro, sem remover palavras do nome da rua.
+ const streetName=x=>norm(x).replace(/^(?:rua|r|avenida|av|travessa|tv|alameda|al|praca|pc|estrada|rodovia|rod)\s+/,'');
+ // Numero do imovel vem logo apos o logradouro; tudo apos ele e complemento.
+ // Aceita: Rua X, 796, apto 2; R. X 796 bloco A; Av X nº 796.
+ const pre=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/\b(?:numero|num|nro|n)[º°.]?\s*(?=\d)/g,'')
   .replace(/\s+/g,' ').trim();
- const streetClean=x=>x.replace(/^(rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|praca|pc\.?|estrada|rodovia|rod\.?)\s+/,'')
-  .replace(/[^a-z0-9]+/g,' ').trim();
- const m=norm.match(/^(.+?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:[,;\-/]|$|casa\b|apto\b|apartamento\b|bloco\b|condominio\b|residencial\b|loja\b|sala\b))/);
- if(m){const street=streetClean(m[1]);if(street.length>=3)return 'parada:'+street+'|'+m[2]}
- const k=addressKey(d);
- return k.startsWith('imovel:')?k.split('|').slice(0,2).join('|'):k;
+ const m=pre.match(/^(.+?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:[,;\-/]|$|(?:apto|apartamento|bloco|torre|casa|condominio|residencial|sala|loja|fundos|cliente|destinatario)\b))/);
+ const city=norm(d?.city||'');
+ if(m){const street=streetName(m[1]);if(street.length>=3)return 'imovel:'+street+'|'+m[2]+'|'+city;}
+ // Sem numero confiavel: nao agrupar por semelhanca textual (evita falsa uniao).
+ return 'endereco-incompleto:'+cleaned+'|'+city;
 }
+function stopAddressKey(d){return addressKey(d)}
 function stopGroups(){const m=new Map();deliveries.forEach((d,i)=>{const k=stopAddressKey(d)||'unknown-'+i;if(!m.has(k))m.set(k,{indexes:[]});m.get(k).indexes.push(i)});return [...m.values()]}
 function updateStopCounters(){const groups=stopGroups(),done=groups.filter(g=>g.indexes.every(i=>deliveries[i].done)).length;for(const [id,n] of [['mapStopsTotal',groups.length],['mapStopsPending',groups.length-done],['mapStopsDone',done],['homeStopsTotal',groups.length],['homeStopsPending',groups.length-done]]){const e=document.getElementById(id);if(e)e.textContent=n}}
 // RotaPro 3.29: as paradas COM Stop formam a espinha dorsal 1,2,3...
@@ -258,14 +250,14 @@ async function optimizeByStops(){
  save();openMap();if(selectedDelivery!==null){selectedGroup=groupIndexesByAddress(selectedDelivery);showDeliveryDetails(selectedDelivery)}
  toast('Rota por Stop: '+known.length+' paradas numeradas, '+missing.length+' sem Stop encaixadas por proximidade.'+(result.withoutCoordinates?' '+result.withoutCoordinates+' sem localização foram para o final.':''));
 }
-function sameAddress(a,b){const byStops=localStorage.getItem('rotapro_optimization_mode')==='stops';const ka=byStops?stopAddressKey(a):addressKey(a),kb=byStops?stopAddressKey(b):addressKey(b);return !!(ka&&kb&&ka===kb)}
+function sameAddress(a,b){const ka=addressKey(a),kb=addressKey(b);return !!(ka&&kb&&ka===kb)}
 function groupIndexesByAddress(i){const base=deliveries[i];if(!base)return [];return deliveries.map((d,idx)=>sameAddress(base,d)?idx:-1).filter(idx=>idx>=0)}
 function addressGroups(){
  const groups=new Map();
- deliveries.forEach((d,i)=>{const key=localStorage.getItem('rotapro_optimization_mode')==='stops'?stopAddressKey(d):addressKey(d);if(!key)return;if(!groups.has(key))groups.set(key,{address:d.destinationAddress||d.address||"Endereço não informado",indexes:[]});groups.get(key).indexes.push(i)});
+ deliveries.forEach((d,i)=>{const key=addressKey(d);if(!key)return;if(!groups.has(key))groups.set(key,{address:d.destinationAddress||d.address||"Endereço não informado",indexes:[]});groups.get(key).indexes.push(i)});
  return [...groups.values()].filter(g=>g.indexes.length>=LARGE_ADDRESS_THRESHOLD).sort((a,b)=>b.indexes.length-a.indexes.length);
 }
-function largeAddressFor(i){const key=localStorage.getItem('rotapro_optimization_mode')==='stops'?stopAddressKey(deliveries[i]):addressKey(deliveries[i]);return addressGroups().find(g=>g.indexes.some(idx=>idx===i))||null}
+function largeAddressFor(i){const key=addressKey(deliveries[i]);return addressGroups().find(g=>g.indexes.some(idx=>idx===i))||null}
 function openAddressAlerts(){
  const groups=addressGroups();
  const modal=document.getElementById("addressAlertModal");
@@ -728,7 +720,7 @@ document.getElementById("homeSequenceBtn")?.addEventListener("click",openSequenc
 document.getElementById("homeListBtn")?.addEventListener("click",()=>document.getElementById("list")?.scrollIntoView({behavior:"smooth",block:"start"}));
 document.getElementById("homeManualBtn")?.addEventListener("click",()=>document.getElementById("importSection")?.scrollIntoView({behavior:"smooth",block:"center"}));
 document.getElementById("homeClearBtn")?.addEventListener("click",clearAll);
-document.getElementById("file").addEventListener("change",importFile);document.getElementById("optBtn").addEventListener("click",optimizeRoute);document.getElementById("optStopsBtn")?.addEventListener("click",optimizeByStops);document.getElementById("navOptimize").addEventListener("click",optimizeRoute);document.getElementById("clearRouteBtn").addEventListener("click",restoreOriginal);document.getElementById("locateBtn").addEventListener("click",locate);document.getElementById("followMapBtn")?.addEventListener("click",toggleMapFollow);document.getElementById("mapOptimizeBtn")?.addEventListener("click",optimizeRoute);document.getElementById("openMapBtn").addEventListener("click",openMap);document.getElementById("navMap").addEventListener("click",openMap);document.getElementById("closeMap").addEventListener("click",closeMap);document.getElementById("centerMap").addEventListener("click",()=>{followUser=true;if(currentPosition)map.setView(currentPosition,16,{animate:true});else{let d=nextDelivery(),c=d&&coords(d);if(c)map.setView(c,16)}});document.getElementById("showDone").addEventListener("change",e=>{showDone=e.target.checked;drawMap()});document.getElementById("routeTab").addEventListener("click",()=>{sortMode="route";document.getElementById("routeTab").classList.add("active");document.getElementById("originalTab").classList.remove("active");render()});document.getElementById("originalTab").addEventListener("click",()=>{sortMode="original";document.getElementById("originalTab").classList.add("active");document.getElementById("routeTab").classList.remove("active");render()});document.getElementById("nextNavigate").addEventListener("click",()=>{let d=nextDelivery();if(d)navigate(deliveries.indexOf(d))});document.getElementById("nextDone").addEventListener("click",()=>{let d=nextDelivery();if(d)toggle(deliveries.indexOf(d))});document.getElementById("sequenceBtn").addEventListener("click",openSequenceEditor);document.getElementById("closeSequenceModal").addEventListener("click",closeSequenceEditor);document.getElementById("fillSequencesBtn").addEventListener("click",fillMissingSequences);document.getElementById("saveSequencesBtn").addEventListener("click",saveSequences);document.getElementById("sequenceModal").addEventListener("click",e=>{if(e.target.id==="sequenceModal")closeSequenceEditor()});document.getElementById("closeAddressAlertModal")?.addEventListener("click",closeAddressAlerts);document.getElementById("addressAlertModal")?.addEventListener("click",e=>{if(e.target.id==="addressAlertModal")closeAddressAlerts()});if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js?v=57");updateFollowButton();render();
+document.getElementById("file").addEventListener("change",importFile);document.getElementById("optBtn").addEventListener("click",optimizeRoute);document.getElementById("optStopsBtn")?.addEventListener("click",optimizeByStops);document.getElementById("navOptimize").addEventListener("click",optimizeRoute);document.getElementById("clearRouteBtn").addEventListener("click",restoreOriginal);document.getElementById("locateBtn").addEventListener("click",locate);document.getElementById("followMapBtn")?.addEventListener("click",toggleMapFollow);document.getElementById("mapOptimizeBtn")?.addEventListener("click",optimizeRoute);document.getElementById("openMapBtn").addEventListener("click",openMap);document.getElementById("navMap").addEventListener("click",openMap);document.getElementById("closeMap").addEventListener("click",closeMap);document.getElementById("centerMap").addEventListener("click",()=>{followUser=true;if(currentPosition)map.setView(currentPosition,16,{animate:true});else{let d=nextDelivery(),c=d&&coords(d);if(c)map.setView(c,16)}});document.getElementById("showDone").addEventListener("change",e=>{showDone=e.target.checked;drawMap()});document.getElementById("routeTab").addEventListener("click",()=>{sortMode="route";document.getElementById("routeTab").classList.add("active");document.getElementById("originalTab").classList.remove("active");render()});document.getElementById("originalTab").addEventListener("click",()=>{sortMode="original";document.getElementById("originalTab").classList.add("active");document.getElementById("routeTab").classList.remove("active");render()});document.getElementById("nextNavigate").addEventListener("click",()=>{let d=nextDelivery();if(d)navigate(deliveries.indexOf(d))});document.getElementById("nextDone").addEventListener("click",()=>{let d=nextDelivery();if(d)toggle(deliveries.indexOf(d))});document.getElementById("sequenceBtn").addEventListener("click",openSequenceEditor);document.getElementById("closeSequenceModal").addEventListener("click",closeSequenceEditor);document.getElementById("fillSequencesBtn").addEventListener("click",fillMissingSequences);document.getElementById("saveSequencesBtn").addEventListener("click",saveSequences);document.getElementById("sequenceModal").addEventListener("click",e=>{if(e.target.id==="sequenceModal")closeSequenceEditor()});document.getElementById("closeAddressAlertModal")?.addEventListener("click",closeAddressAlerts);document.getElementById("addressAlertModal")?.addEventListener("click",e=>{if(e.target.id==="addressAlertModal")closeAddressAlerts()});if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js?v=58");updateFollowButton();render();
 
 // RotaPro 2.4 - instalação PWA
 let deferredInstallPrompt=null;
