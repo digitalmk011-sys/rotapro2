@@ -126,7 +126,7 @@ function nextDelivery(){
  return lockAutomaticDestination();
 }
 function updateNextBox(){let d=nextDelivery(),box=document.getElementById("nextBox");if(!d){box.textContent="Todas as entregas foram concluídas.";document.getElementById("nextNavigate").disabled=true;document.getElementById("nextDone").disabled=true;return}box.innerHTML=`<div>📦 <b>SEQ ${esc(cleanSequence(d.sequence)||"?")}</b> — ${esc(d.code||d.client)}</div><div class="address">📍 ${esc(d.destinationAddress||d.address||"Endereço não informado")}</div>`;document.getElementById("nextNavigate").disabled=false;document.getElementById("nextDone").disabled=false;document.getElementById("mapSubtitle").textContent=`Próxima: SEQ ${cleanSequence(d.sequence)||"?"} • ${d.destinationAddress||d.address||"Endereço"}`}
-function toggle(i){if(!deliveries[i])return;deliveries[i].done=!deliveries[i].done;if(deliveries[i].done){const c=coords(deliveries[i]);if(c){lastCompletedCoord=c;try{localStorage.setItem("rotapro_last_completed_coord",JSON.stringify(c))}catch(e){}}if(manualNext===i||selectedDelivery===i){manualNext=null;selectedDelivery=null;persistManualChoice();autoNext=null;persistAutoChoice();}releaseCompletedAutoDestination();}if(deliveries.length&&deliveries.every(d=>d.done)){deliveries=[];manualNext=null;autoNext=null;selectedDelivery=null;selectedGroup=[];routeCache={};lastCompletedCoord=null;try{localStorage.removeItem("rotapro_deliveries");localStorage.removeItem("rotapro_route_cache");localStorage.removeItem("rotapro_last_completed_coord")}catch(e){}save();if(document.getElementById("mapModal").classList.contains("open")){showDeliveryDetails(null);drawMap(false)}toast("🎉 Rota concluída! Lista limpa automaticamente. Pronto para a próxima rota.");return}save();if(document.getElementById("mapModal").classList.contains("open")){showDeliveryDetails(null);drawMap(false)}toast(deliveries[i].done?`SEQ ${cleanSequence(deliveries[i].sequence)||"?"} confirmada — removida do mapa`:`SEQ ${cleanSequence(deliveries[i].sequence)||"?"} reaberta`)}
+function toggleOriginal(i){if(!deliveries[i])return;deliveries[i].done=!deliveries[i].done;if(deliveries[i].done){const c=coords(deliveries[i]);if(c){lastCompletedCoord=c;try{localStorage.setItem("rotapro_last_completed_coord",JSON.stringify(c))}catch(e){}}if(manualNext===i||selectedDelivery===i){manualNext=null;selectedDelivery=null;persistManualChoice();autoNext=null;persistAutoChoice();}releaseCompletedAutoDestination();}if(deliveries.length&&deliveries.every(d=>d.done)){deliveries=[];manualNext=null;autoNext=null;selectedDelivery=null;selectedGroup=[];routeCache={};lastCompletedCoord=null;try{localStorage.removeItem("rotapro_deliveries");localStorage.removeItem("rotapro_route_cache");localStorage.removeItem("rotapro_last_completed_coord")}catch(e){}save();if(document.getElementById("mapModal").classList.contains("open")){showDeliveryDetails(null);drawMap(false)}toast("🎉 Rota concluída! Lista limpa automaticamente. Pronto para a próxima rota.");return}save();if(document.getElementById("mapModal").classList.contains("open")){showDeliveryDetails(null);drawMap(false)}toast(deliveries[i].done?`SEQ ${cleanSequence(deliveries[i].sequence)||"?"} confirmada — removida do mapa`:`SEQ ${cleanSequence(deliveries[i].sequence)||"?"} reaberta`)}
 function selectNext(i){if(deliveries[i].done){alert("Esta entrega já está concluída.");return}chooseManualDestination(i);render();openMap();setTimeout(()=>{showDeliveryDetails(i);let d=deliveries[i],c=coords(d);if(c)map.setView(c,16);},100);toast(`SEQ ${cleanSequence(deliveries[i].sequence)||"?"} definida como próxima`)}
 function navigate(i){let d=deliveries[i],dest=coords(d)?coords(d).join(","):d.address;window.open("https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(dest),"_blank")}
 function openMap(){document.getElementById("mapModal").classList.add("open");document.getElementById("mapModal").setAttribute("aria-hidden","false");startLocationWatch();setTimeout(()=>{if(!map)initMap();else{map.invalidateSize();drawMap()}const d=nextDelivery();if(d&&selectedDelivery===null&&manualNext===null){const i=deliveries.indexOf(d);selectedDelivery=i;selectedGroup=groupIndexesByAddress(i);showDeliveryDetails(i);const c=coords(d);if(c&&map)map.setView(c,Math.max(map.getZoom(),15),{animate:true});}},80)}
@@ -136,29 +136,37 @@ function clearMapLayers(){routeRequestId++;markers.forEach(m=>map.removeLayer(m)
 function updateUserMarker(){if(!map||!currentPosition)return;if(userMarker)map.removeLayer(userMarker);let icon=L.divIcon({className:"",html:`<div class="user-location"><span></span></div>`,iconSize:[34,34],iconAnchor:[17,17]});userMarker=L.marker(currentPosition,{icon,zIndexOffset:1000}).addTo(map).bindPopup("📍 Minha posição em tempo real");if(followUser)map.setView(currentPosition,Math.max(map.getZoom(),15),{animate:true});document.getElementById("gpsStatus").textContent="GPS ativo • posição atualizada"}
 function startLocationWatch(){if(!navigator.geolocation){document.getElementById("gpsStatus").textContent="GPS não disponível";return}if(watchId!==null)return;watchId=navigator.geolocation.watchPosition(p=>{currentPosition=[p.coords.latitude,p.coords.longitude];updateUserMarker();if(map&&document.getElementById("mapModal").classList.contains("open")){if(manualNext!==null && deliveries[manualNext]?.done){manualNext=null;persistManualChoice()}if(manualNext===null){const near=nextDelivery(),ni=near?deliveries.indexOf(near):-1;if(ni>=0&&ni!==selectedDelivery){selectedDelivery=ni;selectedGroup=groupIndexesByAddress(ni);showDeliveryDetails(ni)}}if(Date.now()-lastGpsRouteUpdate>10000){lastGpsRouteUpdate=Date.now();drawMap(false)}}},()=>{document.getElementById("gpsStatus").textContent="GPS indisponível";toast("Não foi possível acompanhar sua posição. Autorize o GPS no navegador.")},{enableHighAccuracy:true,maximumAge:2000,timeout:15000})}
 function stopLocationWatch(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}}
-// RotaPro 3.30: chave fisica unica para TODOS os modos.
-// Complementos (apartamento, torre, bloco, casa, destinatario) nao definem parada.
 function addressKey(d){
  const raw=String(d?.destinationAddress||d?.address||'').trim();
  if(!raw)return '';
- const norm=x=>String(x||'').toLowerCase().normalize('NFD')
-  .replace(/[\u0300-\u036f]/g,'').replace(/[ºª]/g,'')
-  .replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();
- const cleaned=norm(raw);
- // Remove prefixos do tipo de logradouro, sem remover palavras do nome da rua.
- const streetName=x=>norm(x).replace(/^(?:rua|r|avenida|av|travessa|tv|alameda|al|praca|pc|estrada|rodovia|rod)\s+/,'');
- // Numero do imovel vem logo apos o logradouro; tudo apos ele e complemento.
- // Aceita: Rua X, 796, apto 2; R. X 796 bloco A; Av X nº 796.
- const pre=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-  .replace(/\b(?:numero|num|nro|n)[º°.]?\s*(?=\d)/g,'')
-  .replace(/\s+/g,' ').trim();
- const m=pre.match(/^(.+?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:[,;\-/]|$|(?:apto|apartamento|bloco|torre|casa|condominio|residencial|sala|loja|fundos|cliente|destinatario)\b))/);
- const city=norm(d?.city||'');
- if(m){const street=streetName(m[1]);if(street.length>=3)return 'imovel:'+street+'|'+m[2]+'|'+city;}
- // Sem numero confiavel: nao agrupar por semelhanca textual (evita falsa uniao).
- return 'endereco-incompleto:'+cleaned+'|'+city;
+ const clean=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ºª]/g,'').replace(/\b(rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|praca|pc\.?|rodovia|rod\.?|estrada|est\.?)\b/g,' ').replace(/\b(numero|num\.?|n[ºo]?\.?)\b/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();
+ const normalized=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(n[ºo]?\.?|numero|num\.?)\s*(?=\d)/g,'').replace(/\s+/g,' ').trim();
+ // Nome do cliente após o número não faz parte do endereço físico.
+ const match=normalized.match(/^(.*?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:,|;|-|\/|$|\b(?:casa|apto|apartamento|bloco|sala|loja|fundos|cliente|destinatario)\b))/);
+ if(match){
+   const street=clean(match[1]);const number=match[2];
+   if(street.length>=3){
+     const rest=normalized.slice(match[0].length);
+     const unit=rest.match(/\b(apto|apartamento|bloco|sala|loja)\s*([a-z0-9-]+)/);
+     return 'imovel:'+street+'|'+number+(unit?'|'+clean(unit[1])+' '+unit[2]:'');
+   }
+ }
+ return 'texto:'+clean(normalized);
 }
-function stopAddressKey(d){return addressKey(d)}
+function stopAddressKey(d){
+ // No modo por paradas: somente logradouro e numero do imovel.
+ const raw=String(d?.destinationAddress||d?.address||'').trim();
+ if(!raw)return '';
+ const norm=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/[ºª]/g,'').replace(/\b(n(?:umero|um)?\.?|nro\.?)\s*(?=\d)/g,'')
+  .replace(/\s+/g,' ').trim();
+ const streetClean=x=>x.replace(/^(rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|praca|pc\.?|estrada|rodovia|rod\.?)\s+/,'')
+  .replace(/[^a-z0-9]+/g,' ').trim();
+ const m=norm.match(/^(.+?)(?:,\s*|\s+)(\d{1,6}[a-z]?)(?=\s*(?:[,;\-/]|$|casa\b|apto\b|apartamento\b|bloco\b|condominio\b|residencial\b|loja\b|sala\b))/);
+ if(m){const street=streetClean(m[1]);if(street.length>=3)return 'parada:'+street+'|'+m[2]}
+ const k=addressKey(d);
+ return k.startsWith('imovel:')?k.split('|').slice(0,2).join('|'):k;
+}
 function stopGroups(){const m=new Map();deliveries.forEach((d,i)=>{const k=stopAddressKey(d)||'unknown-'+i;if(!m.has(k))m.set(k,{indexes:[]});m.get(k).indexes.push(i)});return [...m.values()]}
 function updateStopCounters(){const groups=stopGroups(),done=groups.filter(g=>g.indexes.every(i=>deliveries[i].done)).length;for(const [id,n] of [['mapStopsTotal',groups.length],['mapStopsPending',groups.length-done],['mapStopsDone',done],['homeStopsTotal',groups.length],['homeStopsPending',groups.length-done]]){const e=document.getElementById(id);if(e)e.textContent=n}}
 // RotaPro 3.29: as paradas COM Stop formam a espinha dorsal 1,2,3...
@@ -250,14 +258,14 @@ async function optimizeByStops(){
  save();openMap();if(selectedDelivery!==null){selectedGroup=groupIndexesByAddress(selectedDelivery);showDeliveryDetails(selectedDelivery)}
  toast('Rota por Stop: '+known.length+' paradas numeradas, '+missing.length+' sem Stop encaixadas por proximidade.'+(result.withoutCoordinates?' '+result.withoutCoordinates+' sem localização foram para o final.':''));
 }
-function sameAddress(a,b){const ka=addressKey(a),kb=addressKey(b);return !!(ka&&kb&&ka===kb)}
+function sameAddress(a,b){const byStops=localStorage.getItem('rotapro_optimization_mode')==='stops';const ka=byStops?stopAddressKey(a):addressKey(a),kb=byStops?stopAddressKey(b):addressKey(b);return !!(ka&&kb&&ka===kb)}
 function groupIndexesByAddress(i){const base=deliveries[i];if(!base)return [];return deliveries.map((d,idx)=>sameAddress(base,d)?idx:-1).filter(idx=>idx>=0)}
 function addressGroups(){
  const groups=new Map();
- deliveries.forEach((d,i)=>{const key=addressKey(d);if(!key)return;if(!groups.has(key))groups.set(key,{address:d.destinationAddress||d.address||"Endereço não informado",indexes:[]});groups.get(key).indexes.push(i)});
+ deliveries.forEach((d,i)=>{const key=localStorage.getItem('rotapro_optimization_mode')==='stops'?stopAddressKey(d):addressKey(d);if(!key)return;if(!groups.has(key))groups.set(key,{address:d.destinationAddress||d.address||"Endereço não informado",indexes:[]});groups.get(key).indexes.push(i)});
  return [...groups.values()].filter(g=>g.indexes.length>=LARGE_ADDRESS_THRESHOLD).sort((a,b)=>b.indexes.length-a.indexes.length);
 }
-function largeAddressFor(i){const key=addressKey(deliveries[i]);return addressGroups().find(g=>g.indexes.some(idx=>idx===i))||null}
+function largeAddressFor(i){const key=localStorage.getItem('rotapro_optimization_mode')==='stops'?stopAddressKey(deliveries[i]):addressKey(deliveries[i]);return addressGroups().find(g=>g.indexes.some(idx=>idx===i))||null}
 function openAddressAlerts(){
  const groups=addressGroups();
  const modal=document.getElementById("addressAlertModal");
@@ -325,8 +333,7 @@ function showDeliveryDetails(i){
  const followBtn=document.querySelector(".detailFollowBtn");
  if(followBtn)followBtn.textContent=followUser?"🧭 PAUSAR POSIÇÃO":"🧭 SEGUIR POSIÇÃO";
 }
-function confirmAddressGroup(){
- const group=(selectedGroup||[]).filter(i=>deliveries[i]&&!deliveries[i].done);
+function confirmAddressGroupOriginal(group){
  if(!group.length)return;
  group.forEach(i=>deliveries[i].done=true);
  const seqs=group.map(i=>cleanSequence(deliveries[i].sequence)||"?").join(" - ");
@@ -689,10 +696,30 @@ function toggleDetailFollowPosition(){
 
 function updateFollowButton(){const b=document.getElementById("followMapBtn");if(!b)return;b.textContent=followUser?"🧭 Seguir posição":"⏸ Pausar posição";b.classList.toggle("followActive",followUser)}
 
+
+const LEARN_KEY='rotapro_verified_locations_v1';
+let learnedLocations={};try{learnedLocations=JSON.parse(localStorage.getItem(LEARN_KEY)||'{}')||{}}catch(e){}
+let locationCheckBusy=false;
+function learnedKey(d){const k=stopAddressKey(d),city=norm(d.city).trim(),bairro=norm(d.bairro).trim();return city&&bairro&&/^(parada|imovel):/.test(k)?JSON.stringify([city,bairro,k.replace(/^imovel:/,'parada:')]):null}
+function validLocation(c){return Array.isArray(c)&&c.length===2&&c.every(Number.isFinite)&&Math.abs(c[0])<=90&&Math.abs(c[1])<=180&&!(c[0]===0&&c[1]===0)}
+function applyLearned(d,record){if(!validLocation(record?.position))return; if(!Object.hasOwn(d,'originalLat')){d.originalLat=d.lat;d.originalLon=d.lon}d.lat=record.position[0];d.lon=record.position[1];d.locationVerified=true;}
+function applyImportedLocations(start){for(const d of deliveries.slice(start)){const k=learnedKey(d),r=k&&learnedLocations[k];if(!r)continue;const c=coords(d);if(validLocation(c)&&Array.isArray(r.sources)&&r.sources.some(q=>validLocation(q)&&haversine(q,c)*1000<=25))applyLearned(d,r);}}
+function displayedLocation(d){const k=addressKey(d);const first=k&&deliveries.find(x=>addressKey(x)===k&&coords(x));return coords(first||d)}
+function locationRadius(){const n=Number(localStorage.getItem('rotapro_location_radius')||25);return Number.isFinite(n)?Math.max(10,Math.min(50,n)):25}
+function shouldAskLocation(p,target,radius){return validLocation(target)&&validLocation(p?.position)&&Number.isFinite(p.accuracy)&&p.accuracy<=20&&haversine(p.position,target)*1000>radius+p.accuracy}
+function speakLocation(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';speechSynthesis.speak(u)}catch(e){}}
+function freshLocation(){return new Promise(resolve=>{if(!navigator.geolocation)return resolve(null);navigator.geolocation.getCurrentPosition(p=>resolve(Date.now()-p.timestamp<=15000?{position:[p.coords.latitude,p.coords.longitude],accuracy:p.coords.accuracy}:null),()=>resolve(null),{enableHighAccuracy:true,maximumAge:3000,timeout:5000})})}
+function askLocation(d,p,target,count){return new Promise(resolve=>{const modal=document.getElementById('learnDialog');document.getElementById('learnAddress').textContent=d.destinationAddress||d.address;document.getElementById('learnDistance').textContent=`Distância do ponto: ${Math.round(haversine(p.position,target)*1000)} m • precisão GPS: ${Math.round(p.accuracy)} m • ${count} pacote(s)`;const finish=v=>{modal.close();resolve(v)};document.getElementById('learnYes').onclick=()=>finish(true);document.getElementById('learnNo').onclick=()=>finish(false);document.getElementById('learnCancel').onclick=()=>finish(null);modal.oncancel=e=>{e.preventDefault();finish(null)};modal.showModal();speakLocation('Você está no local correto da entrega? Deseja salvar esta localização?')})}
+async function checkLocationBeforeCompletion(group,base,complete){if(locationCheckBusy||!base||!group.length)return;locationCheckBusy=true;const refs=group.map(i=>deliveries[i]);const target=displayedLocation(base);try{const p=await freshLocation();if(refs.some((d,j)=>deliveries[group[j]]!==d||d.done))return;if(shouldAskLocation(p,target,locationRadius())){const answer=await askLocation(base,p,target,group.length);if(answer===null)return;if(refs.some((d,j)=>deliveries[group[j]]!==d||d.done))return;if(answer){const k=learnedKey(base);const sources=refs.map(coords).filter(validLocation);const record={position:p.position,accuracy:p.accuracy,sources,confirmedAt:new Date().toISOString()};if(k&&refs.every(d=>learnedKey(d)===k)){try{const updated={...learnedLocations,[k]:record};localStorage.setItem(LEARN_KEY,JSON.stringify(updated));learnedLocations=updated;speakLocation('Localização corrigida e salva com sucesso.')}catch(e){alert('Não foi possível salvar na base permanente. A correção vale apenas para esta rota.')}}else alert('Endereço sem identificação completa ou grupo divergente. Correção somente nesta rota.');refs.forEach(d=>applyLearned(d,record));routeCache={};try{localStorage.removeItem('rotapro_route_cache')}catch(e){}}}complete();}finally{locationCheckBusy=false}}
+function toggle(i){if(!deliveries[i]||locationCheckBusy)return;if(deliveries[i].done)return toggleOriginal(i);return checkLocationBeforeCompletion([i],deliveries[i],()=>toggleOriginal(i))}
+function confirmAddressGroup(){const group=(selectedGroup||[]).filter(i=>deliveries[i]&&!deliveries[i].done);return checkLocationBeforeCompletion(group,deliveries[selectedDelivery]||deliveries[group[0]],()=>confirmAddressGroupOriginal(group))}
+function exportLearned(){const url=URL.createObjectURL(new Blob([JSON.stringify(learnedLocations,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rotapro-localizacoes.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function importLearned(input){try{const raw=JSON.parse(await input.files[0].text());if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error();const next={...learnedLocations};for(const [k,r] of Object.entries(raw)){const parts=JSON.parse(k);if(!Array.isArray(parts)||parts.length!==3||!parts.every(x=>typeof x==='string')||!validLocation(r?.position)||!Array.isArray(r.sources)||!r.sources.every(validLocation))throw Error();next[k]=r}localStorage.setItem(LEARN_KEY,JSON.stringify(next));learnedLocations=next;toast('Base de localizações importada para futuras rotas')}catch(e){alert('Não foi possível importar a base.')}finally{input.value=''}}
+
 function importFile(ev){const f=ev.target.files[0];if(!f)return;if(/\.csv$/i.test(f.name)){let r=new FileReader();r.onload=()=>importCSV(r.result);r.readAsText(f,"UTF-8");ev.target.value="";return}if(typeof XLSX==="undefined"){alert("Biblioteca Excel não carregou.");return}let r=new FileReader();r.onload=e=>{try{let wb=XLSX.read(new Uint8Array(e.target.result),{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{defval:""});importExcel(rows)}catch(err){alert("Erro no Excel: "+err.message)}};r.readAsArrayBuffer(f);ev.target.value=""}
 function norm(s){return String(s??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
 function key(keys,names){let n=names.map(norm);return keys.find(k=>n.includes(norm(k)))||null}
-function importExcel(rows){if(!rows.length){alert("Planilha vazia.");return}let keys=Object.keys(rows[0]),ak=key(keys,["Destination Address","Endereço","Endereco","Address"]),ck=key(keys,["SPX TN","Tracking","Tracking Number","Código","Codigo"]),bk=key(keys,["Bairro"]),city=key(keys,["City","Cidade"]),zip=key(keys,["Zipcode/Postal code","CEP","Zipcode"]),lat=key(keys,["Latitude","Lat"]),lon=key(keys,["Longitude","Long","Lon"]),seq=key(keys,["Sequence","Sequencia","Sequência"]),stop=key(keys,["Stop"]);if(!ak){alert("Não encontrei Destination Address.");return}let n=0;rows.forEach((r,i)=>{let raw=String(r[ak]??"").trim();if(!raw)return;let s=cleanSequence(seq?r[seq]:"");let parts=[raw,bk?r[bk]:"",city?r[city]:"",zip?r[zip]:""].map(x=>String(x??"").trim()).filter(Boolean);deliveries.push({client:ck?String(r[ck]||""):"Entrega "+(i+1),address:[...new Set(parts)].join(", "),destinationAddress:raw,bairro:bk?String(r[bk]||"").trim():"",city:city?String(r[city]||"").trim():"",zip:zip?String(r[zip]||"").trim():"",phone:"",obs:s?`Sequence: ${s}`:"",code:ck?String(r[ck]||""):"",lat:lat?String(r[lat]||""):"",lon:lon?String(r[lon]||""):"",sequence:s,originalSequence:s,originalStop:stop?String(r[stop]||""):"",done:false,routeOrder:""});n++});sortMode="original";save();warmOfflineMap();toast(n+" entregas importadas — confira a Sequence");if(missingSequenceCount())openSequenceEditor()}
+function importExcel(rows){if(!rows.length){alert("Planilha vazia.");return}let keys=Object.keys(rows[0]),ak=key(keys,["Destination Address","Endereço","Endereco","Address"]),ck=key(keys,["SPX TN","Tracking","Tracking Number","Código","Codigo"]),bk=key(keys,["Bairro"]),city=key(keys,["City","Cidade"]),zip=key(keys,["Zipcode/Postal code","CEP","Zipcode"]),lat=key(keys,["Latitude","Lat"]),lon=key(keys,["Longitude","Long","Lon"]),seq=key(keys,["Sequence","Sequencia","Sequência"]),stop=key(keys,["Stop"]);if(!ak){alert("Não encontrei Destination Address.");return}let n=0;const start=deliveries.length;rows.forEach((r,i)=>{let raw=String(r[ak]??"").trim();if(!raw)return;let s=cleanSequence(seq?r[seq]:"");let parts=[raw,bk?r[bk]:"",city?r[city]:"",zip?r[zip]:""].map(x=>String(x??"").trim()).filter(Boolean);deliveries.push({client:ck?String(r[ck]||""):"Entrega "+(i+1),address:[...new Set(parts)].join(", "),destinationAddress:raw,bairro:bk?String(r[bk]||"").trim():"",city:city?String(r[city]||"").trim():"",zip:zip?String(r[zip]||"").trim():"",phone:"",obs:s?`Sequence: ${s}`:"",code:ck?String(r[ck]||""):"",lat:lat?String(r[lat]||""):"",lon:lon?String(r[lon]||""):"",sequence:s,originalSequence:s,originalStop:stop?String(r[stop]||""):"",done:false,routeOrder:""});n++});applyImportedLocations(start);sortMode="original";save();warmOfflineMap();toast(n+" entregas importadas — confira a Sequence");if(missingSequenceCount())openSequenceEditor()}
 function importCSV(){alert("Para este modelo de entrega, prefira o Excel .xlsx.")}
 function downloadTemplate(){if(!XLSX)return;let ws=XLSX.utils.aoa_to_sheet([["AT ID","Sequence","Stop","SPX TN","Destination Address","Bairro","City","Zipcode/Postal code","Latitude","Longitude"],["AT20260919A130T",1,1,"BR000000000000","Rua Exemplo, 100","Centro","Santa Fé","86770-000",-23.03849,-51.8018]]),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Sheet1");XLSX.writeFile(wb,"modelo-rotapro.xlsx")}
 function exportCSV(){let rows=[["Rota","Sequence","SPX TN","Endereço","Latitude","Longitude","Status"],...deliveries.map(d=>[d.routeOrder||"",cleanSequence(d.sequence)||"",d.code||"",d.address,d.lat||"",d.lon||"",d.done?"Entregue":"Pendente"])];download("rotapro-rota.csv","\ufeff"+rows.map(r=>r.map(x=>`"${String(x??"").replaceAll('"','""')}"`).join(";")).join("\n"),"text/csv")}

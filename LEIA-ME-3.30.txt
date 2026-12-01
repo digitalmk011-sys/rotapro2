@@ -1,0 +1,1 @@
+3.30: GPS na confirmação, tolerância 25 m + incerteza GPS, base local e backup JSON. Reutilização apenas com cidade, bairro, imóvel e coordenada de origem compatíveis. Testar no celular antes de uso em rota.
