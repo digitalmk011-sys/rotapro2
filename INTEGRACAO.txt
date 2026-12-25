@@ -1,0 +1,4 @@
+FoxRoute 1.5.8 e RotaPro normal 3.31
+Publique cada ZIP descompactado na pasta do respectivo app, em caminhos diferentes sob a mesma origem HTTPS. Mantenha o caminho anterior de cada app para preservar os dados locais. Use o mesmo perfil do navegador e feche abas antigas antes da transferência.
+No FoxRoute, finalize a organização e toque em Enviar ao RotaPro. Informe o link do RotaPro normal no primeiro envio. A lista do RotaPro deve estar vazia. A transferência local expira em dois minutos. Para outras origens ou aparelhos, use Excel sem retorno automático.
+No RotaPro confirme o GPS quando solicitado ao concluir uma entrega. Para pacotes originados nesta versão do FoxRoute, com rua, número, cidade e UF, a correção aceita com precisão de até 40 m fica disponível para novas rotas no mesmo navegador. Grupos divergentes não são copiados. Preserve os dados do site. A sequência já emitida permanece fixa.
